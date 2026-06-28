@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Chatwoot GIF Sender",
+  "version": "1.0",
+  "description": "Adiciona um botão de enviar GIF diretamente na interface do Chatwoot.",
+  "permissions": ["activeTab"],
+  "content_scripts": [
+    {
+      "matches": ["http://localhost:3000/*", "https://*/*"],
+      "js": ["content.js"],
+      "css": ["styles.css"]
+    }
+  ]
+}

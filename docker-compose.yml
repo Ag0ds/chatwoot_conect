@@ -1,0 +1,119 @@
+version: '3'
+
+services:
+  base: &base
+    image: chatwoot/chatwoot:v4.15.1
+    env_file: .env
+    volumes:
+      - storage_data:/app/storage
+
+  rails:
+    <<: *base
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      - NODE_ENV=production
+      - RAILS_ENV=production
+      - INSTALLATION_ENV=docker
+    entrypoint: docker/entrypoints/rails.sh
+    command: ['bundle', 'exec', 'rails', 's', '-p', '3000', '-b', '0.0.0.0']
+    restart: always
+
+  sidekiq:
+    <<: *base
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      - NODE_ENV=production
+      - RAILS_ENV=production
+      - INSTALLATION_ENV=docker
+    command: ['bundle', 'exec', 'sidekiq', '-C', 'config/sidekiq.yml']
+    restart: always
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: always
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=chatwoot
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=test
+
+  redis:
+    image: redis:alpine
+    restart: always
+    command: ["sh", "-c", "redis-server --requirepass \"$REDIS_PASSWORD\""]
+    env_file: .env
+    volumes:
+      - redis_data:/data
+    ports:
+      - '127.0.0.1:6379:6379'
+
+  gif-service:
+    build: ./gif-service
+    container_name: gif-service
+    env_file: .env.gif
+    volumes:
+      - ./gif-service/gifs:/app/gifs
+    ports:
+      - "8090:8090"
+    depends_on:
+      - rails
+    restart: unless-stopped
+
+  gif-dashboard:
+    build: ./gif-dashboard
+    container_name: gif-dashboard
+    ports:
+      - "8091:80"
+    restart: unless-stopped
+
+  schedule-service:
+    build: ./schedule-service
+    container_name: schedule-service
+    env_file: .env.gif
+    volumes:
+      - ./schedule-service/data:/app/data
+    ports:
+      - "8092:8092"
+    depends_on:
+      - rails
+    restart: unless-stopped
+
+  chatwoot-proxy:
+    image: nginx:latest
+    ports:
+      - "8080:80"
+    volumes:
+      - ./chatwoot-custom/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./chatwoot-custom/custom-chatwoot.js:/usr/share/nginx/html/custom-chatwoot.js:ro
+    depends_on:
+      - rails
+    restart: always
+
+  astracalls:
+    image: astraonline/wacalls:develop
+    ports:
+      - "8085:8080"
+      - "3478:3478/udp"
+    environment:
+      - WACALLS_PG_URL=postgres://postgres:test@postgres:5432/postgres?sslmode=disable
+      - WACALLS_PG_NAMESPACE=wacalls
+      - WACALLS_API_KEY=7xxiVC7PZy6wmrjh2e2N25uV
+      - WACALLS_UDP_PORT=3478
+    command: ["-addr", ":8080", "-static", "/app/client/dist"]
+    depends_on:
+      - postgres
+    restart: always
+
+volumes:
+  storage_data:
+  postgres_data:
+  redis_data:

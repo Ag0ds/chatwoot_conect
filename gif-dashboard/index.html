@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GIF Dashboard</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; background-color: #f9f9fa; }
+        .container { display: flex; flex-direction: column; gap: 10px; }
+        button {
+            background-color: #1f93ff; color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; font-size: 14px;
+        }
+        button:hover { background-color: #1778d1; }
+        .status { margin-top: 15px; font-size: 14px; font-weight: 500; }
+        .success { color: green; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <button onclick="sendGif('boas-vindas.gif')">Enviar Boas-vindas</button>
+        <button onclick="sendGif('obrigado.gif')">Enviar Obrigado</button>
+        <button onclick="sendGif('aguarde.gif')">Enviar Aguarde</button>
+    </div>
+    <div id="status" class="status"></div>
+
+    <script>
+        let currentConversationId = null;
+
+        window.addEventListener("message", function(event) {
+            try {
+                let data = event.data;
+                if (typeof data === 'string') {
+                    data = JSON.parse(data);
+                }
+                
+                if (data.event === "appContext") {
+                    if (data.data && data.data.conversation && data.data.conversation.id) {
+                        currentConversationId = data.data.conversation.id;
+                        document.getElementById('status').innerText = `Conversa capturada: ${currentConversationId}`;
+                        document.getElementById('status').className = 'status success';
+                    }
+                }
+            } catch (e) {
+                console.error("Erro ao processar mensagem do Chatwoot:", e);
+            }
+        });
+
+        async function sendGif(gifName) {
+            if (!currentConversationId) {
+                document.getElementById('status').innerText = 'Erro: Nenhuma conversa ativa selecionada.';
+                document.getElementById('status').className = 'status error';
+                return;
+            }
+
+            document.getElementById('status').innerText = 'Enviando...';
+            document.getElementById('status').className = 'status';
+
+            const formData = new FormData();
+            formData.append('conversation_id', currentConversationId);
+            formData.append('gif_name', gifName);
+
+            try {
+                const response = await fetch('http://localhost:8090/send-gif', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    document.getElementById('status').innerText = result.message;
+                    document.getElementById('status').className = 'status success';
+                } else {
+                    document.getElementById('status').innerText = result.error || 'Erro desconhecido.';
+                    document.getElementById('status').className = 'status error';
+                }
+            } catch (e) {
+                document.getElementById('status').innerText = 'Erro na comunicação com o servidor de GIFs.';
+                document.getElementById('status').className = 'status error';
+            }
+        }
+    </script>
+</body>
+</html>
